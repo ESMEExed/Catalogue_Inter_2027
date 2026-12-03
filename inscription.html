@@ -366,6 +366,13 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px soli
 .stp input{width:64px;text-align:center;border:0!important;border-radius:0!important;min-height:44px;font-weight:800}
 .pnote{font-size:13.5px;color:var(--mute);margin-top:6px}
 .later[hidden]{display:none!important}
+
+.mode{display:inline-block;font-size:12px;font-weight:800;padding:3px 10px;border-radius:999px;margin-left:8px;vertical-align:1px}
+.mode.inter{background:var(--soft);color:var(--head)}.mode.intra{background:#fde3ef;color:#8a1f52}
+.lsel{margin-top:10px}
+.lsel label{display:block;font-weight:700;font-size:15px;margin-bottom:6px}
+.choices input[type=checkbox]{accent-color:#174290;width:18px;height:18px;margin:0}
+.add-dis{opacity:.45;pointer-events:none}
 </style>
 </head>
 <body>
@@ -454,13 +461,21 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px soli
 
   <div class="card2 later" id="sec-form" hidden>
    <h2><span class="n" data-n></span>Vos formations et vos participants</h2>
-   <p class="hint">Pour chaque formation, indiquez le nombre de participants, puis leurs noms si vous les connaissez déjà. Vous pouvez réserver plusieurs formations.</p>
+   <p class="hint" id="form-hint">Pour chaque formation, choisissez une date du calendrier inter-entreprises, indiquez le nombre de participants, puis leurs noms si vous les connaissez déjà.</p>
    <div id="lines"></div>
    <div class="adder">
     <label class="lab" for="add-f">Ajoutez une formation</label>
     <select id="add-f"><option value="">Choisissez une formation…</option></select>
-    <div class="row2"><select id="add-s" disabled aria-label="Choisissez une session"><option value="">Choisissez d’abord une formation</option></select><button type="button" class="btn btn-blue" id="add-b">Ajouter</button></div>
+    <div class="choices" id="add-m" role="radiogroup" aria-label="Format de la formation">
+     <label><input type="radio" name="addm" value="inter" checked>Inter-entreprises (date au calendrier)</label>
+     <label id="add-intra"><input type="radio" name="addm" value="intra">Intra-entreprise (à vos dates)</label>
+    </div>
+    <div class="row2"><select id="add-s" disabled aria-label="Choisissez une date"><option value="">Choisissez d’abord une formation</option></select><button type="button" class="btn btn-blue" id="add-b">Ajouter</button></div>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
+   </div>
+   <div id="sm-w" style="margin-top:16px">
+    <div class="choices"><label><input type="checkbox" id="sm-c">Vous avez un besoin sur-mesure&nbsp;?</label></div>
+    <div class="fld" id="sm-f" hidden style="margin-top:10px"><label class="lab" for="sm">Décrivez votre besoin <small>(thème, objectifs, public, nombre de personnes, période souhaitée)</small></label><textarea id="sm"></textarea><p class="pnote">Nous construisons le programme avec vous et vous adressons une proposition.</p></div>
    </div>
   </div>
 
@@ -538,15 +553,15 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px soli
  const dt=s=>{const[y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d)};
  const per=s=>{const a=dt(s.debut),b=dt(s.fin);if(+a===+b)return a.getDate()+" "+MC[a.getMonth()]+" 2027";return a.getMonth()===b.getMonth()?a.getDate()+"–"+b.getDate()+" "+MC[a.getMonth()]+" 2027":a.getDate()+" "+MC[a.getMonth()]+" – "+b.getDate()+" "+MC[b.getMonth()]+" 2027"};
  const byCode=c=>F.find(f=>f.code===c);
- const sesLabel=(f,k)=>{if(!k)return "Session à définir avec vous";const s=f.sessions.find(x=>x.debut+"|"+x.lieu===k);return s?per(s)+" · "+s.lieu+(s.demi?" ("+s.demi+")":""):"Session à définir avec vous"};
+ const sesLabel=(f,k)=>{if(!k)return "Date à choisir";const s=f.sessions.find(x=>x.debut+"|"+x.lieu===k);return s?per(s)+" · "+s.lieu+(s.demi?" ("+s.demi+")":""):"Session à définir avec vous"};
  const ttc=f=>f&&f.tarif?Math.round(f.tarif*1.2):0;
  let cart=[];
  try{cart=JSON.parse(localStorage.getItem(KEY)||"[]")||[]}catch(e){cart=[]}
- cart=cart.filter(l=>byCode(l.code)).map(l=>({code:l.code,key:l.key||"",parts:(l.parts&&l.parts.length?l.parts:[{p:"",n:""}])}));
+ cart=cart.filter(l=>byCode(l.code)).map(l=>({code:l.code,mode:l.mode==="intra"?"intra":"inter",key:l.key||"",periode:l.periode||"",parts:(l.parts&&l.parts.length?l.parts:[{p:"",n:""}])}));
  const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(cart))}catch(e){}};
  const nP=l=>l.parts.length;
- (function(){const h=decodeURIComponent(location.hash.slice(1));if(!h)return;const[c,d,l]=h.split("--");const f=F.find(x=>slug(x.code)===c);if(f){let key="";if(d&&l){const s=f.sessions.find(x=>x.debut===d&&slug(x.lieu)===l);if(s)key=s.debut+"|"+s.lieu}else if(f.sessions.length===1)key=f.sessions[0].debut+"|"+f.sessions[0].lieu;
-  if(!cart.some(x=>x.code===f.code&&x.key===key))cart.push({code:f.code,key,parts:[{p:"",n:""}]});save();}
+ (function(){const h=decodeURIComponent(location.hash.slice(1));if(!h)return;const[c,d,l]=h.split("--");const f=F.find(x=>slug(x.code)===c);if(f){let key="",mode=f.sessions.length?"inter":"intra";if(d&&l){const s=f.sessions.find(x=>x.debut===d&&slug(x.lieu)===l);if(s)key=s.debut+"|"+s.lieu}else if(f.sessions.length===1)key=f.sessions[0].debut+"|"+f.sessions[0].lieu;
+  if(!cart.some(x=>x.code===f.code&&x.mode===mode&&x.key===key))cart.push({code:f.code,mode,key,periode:"",parts:[{p:"",n:""}]});save();}
   try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}})();
 
  /* Situation : affiche la suite adaptée */
@@ -556,7 +571,10 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px soli
   const s=sit();
   $("sec-org").hidden=!pro();$("sec-part").hidden=s!=="Particulier";
   ["sec-contact","sec-form","sec-cadre"].forEach(id=>$(id).hidden=!s);
-  $("fct-w").hidden=!pro();$("pdc-w").hidden=!pro();
+  $("fct-w").hidden=!pro();$("pdc-w").hidden=!pro();$("sm-w").hidden=!pro();$("add-intra").hidden=!pro();
+  if(!pro()){const r=document.querySelector('input[name=addm][value=inter]');r.checked=true;fillS();}
+  $("form-hint").textContent=pro()?"Pour chaque formation, choisissez une date du calendrier inter-entreprises ou une formation intra à vos dates, indiquez le nombre de participants, puis leurs noms si vous les connaissez déjà.":"Pour chaque formation, choisissez une date du calendrier inter-entreprises, indiquez le nombre de participants, puis leurs noms si vous les connaissez déjà.";
+  if(typeof render==="function")render();
   const pub=s==="Établissement public";
   $("org-title").textContent=pub?"Votre établissement":"Votre entreprise";
   $("org-lab").textContent=pub?"Nom de l’établissement":"Raison sociale";
@@ -594,23 +612,39 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px soli
  /* Formations et participants */
  const selF=$("add-f"),selS=$("add-s");
  selF.insertAdjacentHTML("beforeend",DOMS.map(d=>'<optgroup label="'+esc(d)+'">'+F.filter(f=>f.domaine===d).map(f=>'<option value="'+esc(f.code)+'">'+esc(f.code)+' · '+esc(f.titre)+'</option>').join('')+'</optgroup>').join(''));
- selF.addEventListener("change",()=>{const f=byCode(selF.value);selS.disabled=!f;selS.innerHTML=f?(f.sessions.map(s=>'<option value="'+esc(s.debut+"|"+s.lieu)+'">'+esc(per(s)+" · "+s.lieu+(s.demi?" ("+s.demi+")":""))+'</option>').join('')+'<option value="">Session à définir avec vous</option>'):'<option value="">Choisissez d’abord une formation</option>';});
- $("add-b").addEventListener("click",()=>{const t=$("toast");if(!selF.value){t.textContent="Choisissez une formation.";return}const key=selS.value;if(cart.some(l=>l.code===selF.value&&l.key===key)){t.textContent="Cette session est déjà dans votre demande : modifiez son nombre de participants.";return}cart.push({code:selF.value,key,parts:[{p:"",n:""}]});save();render();t.textContent="Formation ajoutée à votre demande.";selF.value="";selF.dispatchEvent(new Event("change"));});
+ const addm=()=>document.querySelector('input[name=addm]:checked').value;
+ function fillS(){const f=byCode(selF.value);const m=addm();
+  if(!f){selS.disabled=true;selS.hidden=false;selS.innerHTML='<option value="">Choisissez d’abord une formation</option>';return}
+  if(m==="intra"){selS.hidden=true;selS.disabled=true;return}
+  selS.hidden=false;
+  if(!f.sessions.length){selS.disabled=true;selS.innerHTML='<option value="">Pas de date inter en 2027 : choisissez l’intra ou décrivez votre besoin sur-mesure</option>';return}
+  selS.disabled=false;selS.innerHTML=f.sessions.map(s=>'<option value="'+esc(s.debut+"|"+s.lieu)+'">'+esc(per(s)+" · "+s.lieu+(s.demi?" ("+s.demi+")":""))+'</option>').join('');}
+ selF.addEventListener("change",fillS);$("add-m").addEventListener("change",fillS);
+ $("add-b").addEventListener("click",()=>{const t=$("toast");const f=byCode(selF.value);if(!f){t.textContent="Choisissez une formation.";return}
+  const m=addm();let key="";
+  if(m==="inter"){if(!f.sessions.length){t.textContent="Cette formation n’a pas de date inter en 2027.";return}key=selS.value;}
+  if(cart.some(l=>l.code===f.code&&l.mode===m&&l.key===key)){t.textContent="Déjà dans votre demande : modifiez son nombre de participants.";return}
+  cart.push({code:f.code,mode:m,key,periode:"",parts:[{p:"",n:""}]});save();render();t.textContent="Formation ajoutée à votre demande.";selF.value="";fillS();});
+ $("sm-c").addEventListener("change",()=>{$("sm-f").hidden=!$("sm-c").checked;});
  function setCount(i,n){n=Math.max(1,Math.min(50,n|0||1));const p=cart[i].parts;while(p.length<n)p.push({p:"",n:""});p.length=n;save();render();const el=document.querySelector('[data-cnt="'+i+'"]');if(el)el.focus();}
  function render(){
-  $("lines").innerHTML=cart.length?cart.map((l,i)=>{const f=byCode(l.code);const n=nP(l);return '<div class="line"><div class="line-h"><div><span class="code">'+esc(f.code)+'</span><b>'+esc(f.titre)+'</b><small>'+esc(sesLabel(f,l.key))+' · '+esc(f.duree)+'</small></div><button type="button" class="rm" data-rm="'+i+'">Retirer</button></div>'+
+  $("lines").innerHTML=cart.length?cart.map((l,i)=>{const f=byCode(l.code);const n=nP(l);const intra=l.mode==="intra";
+   const where=intra?'<div class="lsel"><label for="per-'+i+'">Période et lieu souhaités <small style="font-weight:500;color:var(--mute)">(dans vos locaux ou à distance)</small></label><input type="text" id="per-'+i+'" data-per="'+i+'" value="'+esc(l.periode)+'" placeholder="Ex. : mars 2027, dans nos locaux à Lyon"></div>'
+    :'<div class="lsel"><label for="ses-'+i+'">Date de la session <span class="req">*</span></label><select id="ses-'+i+'" data-ses="'+i+'"'+(l.key?'':' class="bad"')+'><option value="">Choisissez une date…</option>'+f.sessions.map(s=>{const k=s.debut+"|"+s.lieu;return '<option value="'+esc(k)+'"'+(k===l.key?' selected':'')+'>'+esc(per(s)+" · "+s.lieu+(s.demi?" ("+s.demi+")":""))+'</option>'}).join('')+'</select></div>';
+   const bad=intra&&!pro()?'<p class="err">L’intra-entreprise est réservé aux entreprises et aux établissements : retirez cette ligne ou changez votre situation.</p>':'';
+   return '<div class="line"><div class="line-h"><div><span class="code">'+esc(f.code)+'</span><span class="mode '+(intra?'intra':'inter')+'">'+(intra?'Intra-entreprise':'Inter-entreprises')+'</span><b>'+esc(f.titre)+'</b><small>'+esc(f.duree)+' · '+esc(f.modalite)+'</small></div><button type="button" class="rm" data-rm="'+i+'">Retirer</button></div>'+where+bad+
    '<div class="nb"><label for="cnt-'+i+'">Nombre de participants</label><span class="stp"><button type="button" data-dec="'+i+'" aria-label="Retirer un participant">−</button><input type="text" inputmode="numeric" id="cnt-'+i+'" data-cnt="'+i+'" value="'+n+'"><button type="button" data-inc="'+i+'" aria-label="Ajouter un participant">+</button></span></div>'+
    '<div class="parts">'+l.parts.map((p,j)=>'<div class="part" style="grid-template-columns:28px minmax(0,1fr) minmax(0,1fr)"><span>'+(j+1)+'</span><input type="text" placeholder="Prénom" aria-label="Prénom du participant '+(j+1)+'" data-l="'+i+'" data-j="'+j+'" data-k="p" value="'+esc(p.p)+'"><input type="text" placeholder="Nom" aria-label="Nom du participant '+(j+1)+'" data-l="'+i+'" data-j="'+j+'" data-k="n" value="'+esc(p.n)+'"></div>').join('')+'</div><p class="pnote">Noms facultatifs : vous pourrez les communiquer plus tard.</p>'+
-   '<div class="line-f"><span>'+n+' participant'+(n>1?'s':'')+(f.tarif?' × '+eur(ttc(f)):'')+'</span><b>'+(f.tarif?eur(ttc(f)*n)+' TTC':'Tarif sur demande')+'</b></div></div>'}).join(''):'<p class="empty2">Aucune formation pour le moment. Ajoutez-en une ci-dessous.</p>';
+   '<div class="line-f"><span>'+n+' participant'+(n>1?'s':'')+(!intra&&f.tarif?' × '+eur(ttc(f)):'')+'</span><b>'+(intra?'Sur devis':f.tarif?eur(ttc(f)*n)+' TTC':'Tarif sur demande')+'</b></div></div>'}).join(''):'<p class="empty2">Aucune formation pour le moment. Ajoutez-en une ci-dessous.</p>';
   recap();
  }
  function recap(){
-  let t=0,ht=0,sd=false;
-  $("recap-l").innerHTML=cart.map(l=>{const f=byCode(l.code);const n=nP(l);if(!f.tarif)sd=true;t+=ttc(f)*n;ht+=(f.tarif||0)*n;return '<li><span>'+esc(f.titre)+' · '+n+' pers.</span><b>'+(f.tarif?eur(ttc(f)*n):'Sur demande')+'</b></li>'}).join('')||'<li><span>Aucune formation</span></li>';
-  $("tot").textContent=eur(t);$("tot-ht").textContent="Soit "+eur(ht)+" HT"+(sd?", hors formations au tarif sur demande.":".");
+  let t=0,ht=0,sd=false,dv=false;
+  $("recap-l").innerHTML=cart.map(l=>{const f=byCode(l.code);const n=nP(l);if(l.mode==="intra"){dv=true;return '<li><span>'+esc(f.titre)+' · intra · '+n+' pers.</span><b>Sur devis</b></li>'}if(!f.tarif)sd=true;t+=ttc(f)*n;ht+=(f.tarif||0)*n;return '<li><span>'+esc(f.titre)+' · '+n+' pers.</span><b>'+(f.tarif?eur(ttc(f)*n):'Sur demande')+'</b></li>'}).join('')||'<li><span>Aucune formation</span></li>';
+  $("tot").textContent=eur(t);$("tot-ht").textContent="Soit "+eur(ht)+" HT"+(sd||dv?", hors "+[sd?"tarifs sur demande":"",dv?"formations intra et sur-mesure (sur devis)":""].filter(Boolean).join(" et ")+".":".");
  }
- $("lines").addEventListener("input",e=>{const x=e.target;if(x.dataset.l!==undefined){cart[+x.dataset.l].parts[+x.dataset.j][x.dataset.k]=x.value;save();}});
- $("lines").addEventListener("change",e=>{const x=e.target;if(x.dataset.cnt!==undefined)setCount(+x.dataset.cnt,parseInt(x.value,10));});
+ $("lines").addEventListener("input",e=>{const x=e.target;if(x.dataset.l!==undefined){cart[+x.dataset.l].parts[+x.dataset.j][x.dataset.k]=x.value;save();}else if(x.dataset.per!==undefined){cart[+x.dataset.per].periode=x.value;save();}});
+ $("lines").addEventListener("change",e=>{const x=e.target;if(x.dataset.cnt!==undefined)setCount(+x.dataset.cnt,parseInt(x.value,10));else if(x.dataset.ses!==undefined){cart[+x.dataset.ses].key=x.value;save();render();}});
  $("lines").addEventListener("keydown",e=>{const x=e.target;if(x.dataset.cnt!==undefined&&e.key==="Enter"){e.preventDefault();setCount(+x.dataset.cnt,parseInt(x.value,10));}});
  $("lines").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
   if(b.dataset.rm!==undefined){cart.splice(+b.dataset.rm,1);save();render();}
@@ -625,12 +659,13 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px soli
  function build(){
   let t=0;const lines=cart.map((l,i)=>{const f=byCode(l.code),n=nP(l);t+=ttc(f)*n;
    const ps=l.parts.map((p,j)=>"   - "+((p.p||p.n)?[p.p,p.n].filter(Boolean).join(" "):"Participant "+(j+1)+" : nom à communiquer")).join("\n");
-   return (i+1)+". "+f.code+" – "+f.titre+"\n   Session : "+sesLabel(f,l.key)+"\n   Durée : "+f.duree+"\n   Nombre de participants : "+n+"\n"+ps+"\n   Montant : "+(f.tarif?eur(ttc(f)*n)+" TTC ("+eur(ttc(f))+" TTC par participant)":"tarif sur demande");});
+   if(l.mode==="intra"){t-=ttc(f)*n;return (i+1)+". [INTRA] "+f.code+" – "+f.titre+"\n   Période et lieu souhaités : "+(l.periode||"à définir")+"\n   Durée : "+f.duree+"\n   Nombre de participants : "+n+"\n"+ps+"\n   Montant : sur devis";}
+   return (i+1)+". [INTER] "+f.code+" – "+f.titre+"\n   Session : "+sesLabel(f,l.key)+"\n   Durée : "+f.duree+"\n   Nombre de participants : "+n+"\n"+ps+"\n   Montant : "+(f.tarif?eur(ttc(f)*n)+" TTC ("+eur(ttc(f))+" TTC par participant)":"tarif sur demande");});
   const s=sit();
   const struct=pro()?"\n\n— "+(s==="Établissement public"?"Établissement":"Entreprise")+" —\n"+v("org")+"\nSIRET : "+v("siret")+(v("adr")||v("cp")||v("ville")?"\nAdresse : "+[v("adr"),[v("cp"),v("ville")].filter(Boolean).join(" ")].filter(Boolean).join(", "):"")+(v("naf")?"\nCode NAF : "+v("naf"):""):(v("padr")||v("pcp")||v("pville")?"\nAdresse : "+[v("padr"),[v("pcp"),v("pville")].filter(Boolean).join(" ")].filter(Boolean).join(", "):"");
   return "Bonjour,\n\nJe souhaite préinscrire des participants aux formations ESME Executive Education.\n\nSituation : "+s+struct+
    "\n\n— Contact —\n"+[v("civ"),v("prenom"),v("nom")].filter(Boolean).join(" ")+(pro()&&v("fct")?"\nFonction : "+v("fct"):"")+"\nE-mail : "+v("email")+"\nPortable : "+(v("tel")||"non renseigné")+
-   "\n\n— Formations —\n"+lines.join("\n\n")+"\n\nTotal : "+eur(t)+" TTC"+
+   (lines.length?"\n\n— Formations —\n"+lines.join("\n\n")+"\n\nTotal inter : "+eur(t)+" TTC":"")+(pro()&&$("sm-c").checked&&v("sm")?"\n\n— Besoin sur-mesure —\n"+v("sm"):"")+
    (pro()?"\n\nPlan de développement des compétences : "+radio("pdc"):"")+"\nAménagements spécifiques : "+radio("amenag")+(v("com")?"\n\nCommentaire :\n"+v("com"):"")+"\n\nMerci de me recontacter pour finaliser l’inscription.\n";
  }
  $("f").addEventListener("submit",e=>{e.preventDefault();
@@ -640,14 +675,20 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px soli
   ok=fieldErr("prenom",v("prenom")?"":"Indiquez votre prénom.")&&ok;
   ok=fieldErr("email",/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v("email"))?"":"Indiquez une adresse e-mail valide.")&&ok;
   if(pro()){ok=fieldErr("org",v("org")?"":"Indiquez le nom de votre structure.")&&ok;ok=fieldErr("siret",/^\d{14}$/.test(v("siret").replace(/\s/g,""))?"":"Indiquez un SIRET à 14 chiffres.")&&ok;}else{fieldErr("org","");fieldErr("siret","");}
-  if(!cart.length){ferr.textContent="Ajoutez au moins une formation.";ok=false}else ferr.textContent=ok?"":"Complétez les champs signalés.";
+  const smOk=pro()&&$("sm-c").checked&&v("sm");
+  if(pro()&&$("sm-c").checked)ok=fieldErr("sm",v("sm")?"":"Décrivez votre besoin sur-mesure.")&&ok;
+  const noDate=cart.some(l=>l.mode==="inter"&&!l.key), badIntra=cart.some(l=>l.mode==="intra")&&!pro();
+  if(!cart.length&&!smOk){ferr.textContent="Ajoutez au moins une formation"+(pro()?" ou décrivez votre besoin sur-mesure.":".");ok=false}
+  else if(noDate){ferr.textContent="Choisissez une date pour chaque formation inter-entreprises.";ok=false;render();}
+  else if(badIntra){ferr.textContent="L’intra-entreprise est réservé aux entreprises et aux établissements.";ok=false;render();}
+  else ferr.textContent=ok?"":"Complétez les champs signalés.";
   if(!ok){const b=document.querySelector(".bad");if(b)b.focus();return}
-  const txt=build(),subj="Préinscription formation – "+(pro()?v("org"):v("prenom")+" "+v("nom"));
+  const txt=build(),subj=(cart.length?"Préinscription formation – ":"Demande sur-mesure – ")+(pro()?v("org"):v("prenom")+" "+v("nom"));
   $("txt").textContent=txt;$("mail").href="mailto:"+TO+"?subject="+encodeURIComponent(subj)+"&body="+encodeURIComponent(txt);
   const btn=$("f").querySelector("button[type=submit]");btn.disabled=true;btn.textContent="Envoi en cours…";ferr.textContent="";
   const payload={_subject:subj,_template:"table",_captcha:"false",email:v("email"),Situation:sit(),Structure:pro()?v("org"):"",SIRET:pro()?v("siret"):"",Contact:[v("civ"),v("prenom"),v("nom")].filter(Boolean).join(" "),Portable:v("tel"),Demande:txt};
   fetch(SEND,{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(payload)})
-   .then(r=>r.ok?r.json():Promise.reject(r.status)).then(j=>{if(String(j.success)!=="true")throw 0;
+   .then(r=>r.json().catch(()=>({success:false,message:"HTTP "+r.status}))).then(j=>{if(String(j.success)!=="true"){console.warn("FormSubmit :",j&&j.message);throw 0;}
      $("f").hidden=true;const ok=$("sent");ok.classList.add("on");ok.focus();cart=[];save();window.scrollTo({top:ok.getBoundingClientRect().top+scrollY-90});})
    .catch(()=>{$("f").hidden=true;const d=$("done");d.classList.add("on");d.focus();window.scrollTo({top:d.getBoundingClientRect().top+scrollY-90});})
    .finally(()=>{btn.disabled=false;btn.textContent="Envoyez votre préinscription";});
