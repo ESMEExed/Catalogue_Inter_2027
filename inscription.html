@@ -543,7 +543,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px soli
 <script>
 {
  const F=(window.FORMATIONS||[]).slice().sort((a,b)=>a.code.localeCompare(b.code,"fr",{numeric:true}));
- const TO="executive-education@esme.fr", SEND="https://formsubmit.co/ajax/executive-education@esme.fr", KEY="esme-preinscription", API="https://recherche-entreprises.api.gouv.fr/search";
+ const TO="executive-education@esme.fr", SEND="https://formsubmit.co/ajax/executive-education@esme.fr", W3F_KEY="", W3F="https://api.web3forms.com/submit", KEY="esme-preinscription", API="https://recherche-entreprises.api.gouv.fr/search";
  const DOMS=["Énergies & services","Industrie","Numérique","Management de la transformation"];
  const MC=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
  const $=id=>document.getElementById(id);
@@ -686,8 +686,9 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px soli
   const txt=build(),subj=(cart.length?"Préinscription formation – ":"Demande sur-mesure – ")+(pro()?v("org"):v("prenom")+" "+v("nom"));
   $("txt").textContent=txt;$("mail").href="mailto:"+TO+"?subject="+encodeURIComponent(subj)+"&body="+encodeURIComponent(txt);
   const btn=$("f").querySelector("button[type=submit]");btn.disabled=true;btn.textContent="Envoi en cours…";ferr.textContent="";
-  const payload={_subject:subj,_template:"table",_captcha:"false",email:v("email"),Situation:sit(),Structure:pro()?v("org"):"",SIRET:pro()?v("siret"):"",Contact:[v("civ"),v("prenom"),v("nom")].filter(Boolean).join(" "),Portable:v("tel"),Demande:txt};
-  fetch(SEND,{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(payload)})
+  const fields={Situation:sit(),Structure:pro()?v("org"):"",SIRET:pro()?v("siret"):"",Contact:[v("civ"),v("prenom"),v("nom")].filter(Boolean).join(" "),Portable:v("tel"),Demande:txt};
+  const payload=W3F_KEY?Object.assign({access_key:W3F_KEY,subject:subj,from_name:"Site ESME Executive Education",email:v("email"),replyto:v("email")},fields):Object.assign({_subject:subj,_template:"table",_captcha:"false",email:v("email")},fields);
+  fetch(W3F_KEY?W3F:SEND,{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(payload)})
    .then(r=>r.json().catch(()=>({success:false,message:"HTTP "+r.status}))).then(j=>{if(String(j.success)!=="true"){console.warn("FormSubmit :",j&&j.message);throw 0;}
      $("f").hidden=true;const ok=$("sent");ok.classList.add("on");ok.focus();cart=[];save();window.scrollTo({top:ok.getBoundingClientRect().top+scrollY-90});})
    .catch(()=>{$("f").hidden=true;const d=$("done");d.classList.add("on");d.focus();window.scrollTo({top:d.getBoundingClientRect().top+scrollY-90});})
