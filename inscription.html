@@ -543,7 +543,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px soli
 <script>
 {
  const F=(window.FORMATIONS||[]).slice().sort((a,b)=>a.code.localeCompare(b.code,"fr",{numeric:true}));
- const TO="executive-education@esme.fr", SEND="https://formsubmit.co/ajax/executive-education@esme.fr", W3F_KEY="f6ce3f36-2437-42df-aad9-4a4fa64e198b", W3F="https://api.web3forms.com/submit", KEY="esme-preinscription", API="https://recherche-entreprises.api.gouv.fr/search";
+ const TO="executive-education@esme.fr", SEND="https://formsubmit.co/ajax/executive-education@esme.fr", W3F_KEY="f6ce3f36-2437-42df-aad9-4a4fa64e198b", W3F="https://api.web3forms.com/submit", CRM_WEBHOOK="", KEY="esme-preinscription", API="https://recherche-entreprises.api.gouv.fr/search";
  const DOMS=["Énergies & services","Industrie","Numérique","Management de la transformation"];
  const MC=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
  const $=id=>document.getElementById(id);
@@ -668,6 +668,39 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px soli
    (lines.length?"\n\n— Formations —\n"+lines.join("\n\n")+"\n\nTotal inter : "+eur(t)+" TTC":"")+(pro()&&$("sm-c").checked&&v("sm")?"\n\n— Besoin sur-mesure —\n"+v("sm"):"")+
    (pro()?"\n\nPlan de développement des compétences : "+radio("pdc"):"")+"\nAménagements spécifiques : "+radio("amenag")+(v("com")?"\n\nCommentaire :\n"+v("com"):"")+"\n\nMerci de me recontacter pour finaliser l’inscription.\n";
  }
+ function data(){
+  const o={},ad=(k,val)=>{if(val!==undefined&&val!==null&&String(val).trim()!=="")o[k]=String(val)};
+  const inter=cart.filter(l=>l.mode==="inter"),intra=cart.filter(l=>l.mode==="intra"),sm=pro()&&$("sm-c").checked&&v("sm");
+  let t=0,ht=0;inter.forEach(l=>{const f=byCode(l.code);t+=ttc(f)*nP(l);ht+=(f.tarif||0)*nP(l)});
+  ad("Type de demande",[inter.length?"Inter-entreprises":"",intra.length?"Intra-entreprise":"",sm?"Sur-mesure":""].filter(Boolean).join(" + "));
+  ad("Situation",sit());
+  if(pro()){ad(sit()==="Établissement public"?"Établissement":"Entreprise",v("org"));ad("SIRET",v("siret"));ad("Adresse",[v("adr"),[v("cp"),v("ville")].filter(Boolean).join(" ")].filter(Boolean).join(", "));ad("Code NAF",v("naf"));}
+  else ad("Adresse",[v("padr"),[v("pcp"),v("pville")].filter(Boolean).join(" ")].filter(Boolean).join(", "));
+  ad("Contact",[v("civ"),v("prenom"),v("nom")].filter(Boolean).join(" "));if(pro())ad("Fonction",v("fct"));ad("E-mail",v("email"));ad("Portable",v("tel"));
+  cart.forEach((l,i)=>{const f=byCode(l.code),n=nP(l),k="Formation "+(i+1);
+   ad(k,f.code+" – "+f.titre+" ("+f.duree+")");
+   ad(k+" · format",l.mode==="intra"?"Intra-entreprise – "+(l.periode||"période à définir"):"Inter-entreprises – "+sesLabel(f,l.key));
+   ad(k+" · participants",n+" : "+l.parts.map((p,j)=>(p.p||p.n)?[p.p,p.n].filter(Boolean).join(" "):"participant "+(j+1)+" à communiquer").join(", "));
+   ad(k+" · montant",l.mode==="intra"?"Sur devis":f.tarif?eur(ttc(f)*n)+" TTC ("+eur((f.tarif||0)*n)+" HT)":"Tarif sur demande");});
+  if(sm)ad("Besoin sur-mesure",v("sm"));
+  if(inter.length){ad("Total inter TTC",eur(t));ad("Total inter HT",eur(ht));}
+  if(pro())ad("Plan de développement des compétences",radio("pdc"));
+  ad("Aménagements spécifiques",radio("amenag"));ad("Commentaire",v("com"));
+  return o;
+ }
+ function crm(){
+  if(!CRM_WEBHOOK)return;
+  const inter=cart.filter(l=>l.mode==="inter");let t=0,ht=0;inter.forEach(l=>{const f=byCode(l.code);t+=ttc(f)*nP(l);ht+=(f.tarif||0)*nP(l)});
+  const o={source:"Site ESME Executive Education",date:new Date().toISOString(),opportunite:(pro()?v("org"):v("prenom")+" "+v("nom"))+" – "+(cart.map(l=>l.code).join(", ")||"Sur-mesure"),
+   type:[inter.length?"Inter":"",cart.some(l=>l.mode==="intra")?"Intra":"",pro()&&$("sm-c").checked&&v("sm")?"Sur-mesure":""].filter(Boolean).join(" + "),
+   montant_ht:String(ht),montant_ttc:String(t),situation:sit(),societe:pro()?v("org"):"",siret:pro()?v("siret").replace(/\s/g,""):"",
+   adresse:pro()?v("adr"):v("padr"),code_postal:pro()?v("cp"):v("pcp"),ville:pro()?v("ville"):v("pville"),naf:pro()?v("naf"):"",
+   civilite:v("civ"),nom:v("nom"),prenom:v("prenom"),fonction:pro()?v("fct"):"",email:v("email"),telephone:v("tel"),
+   participants:String(cart.reduce((a,l)=>a+nP(l),0)),plan_developpement_competences:pro()?radio("pdc"):"",amenagements:radio("amenag"),
+   formations:cart.map(l=>{const f=byCode(l.code);return f.code+" | "+(l.mode==="intra"?"Intra | "+(l.periode||"à définir"):"Inter | "+sesLabel(f,l.key))+" | "+nP(l)+" pers."}).join(" ; "),
+   besoin_sur_mesure:pro()&&$("sm-c").checked?v("sm"):"",commentaire:v("com"),detail:build()};
+  try{fetch(CRM_WEBHOOK,{method:"POST",mode:"no-cors",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams(o).toString()}).catch(()=>{})}catch(e){}
+ }
  $("f").addEventListener("submit",e=>{e.preventDefault();
   let ok=true;const ferr=$("f-err");
   if(!sit()){$("sit-err").textContent="Choisissez votre situation pour commencer.";ferr.textContent="Indiquez d’abord votre situation.";$("sit").querySelector("input").focus();return}
@@ -686,8 +719,9 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px soli
   const txt=build(),subj=(cart.length?"Préinscription formation – ":"Demande sur-mesure – ")+(pro()?v("org"):v("prenom")+" "+v("nom"));
   $("txt").textContent=txt;$("mail").href="mailto:"+TO+"?subject="+encodeURIComponent(subj)+"&body="+encodeURIComponent(txt);
   const btn=$("f").querySelector("button[type=submit]");btn.disabled=true;btn.textContent="Envoi en cours…";ferr.textContent="";
-  const fields={Situation:sit(),Structure:pro()?v("org"):"",SIRET:pro()?v("siret"):"",Contact:[v("civ"),v("prenom"),v("nom")].filter(Boolean).join(" "),Portable:v("tel"),Demande:txt};
+  const fields=data();
   const payload=W3F_KEY?Object.assign({access_key:W3F_KEY,subject:subj,from_name:"Site ESME Executive Education",email:v("email"),replyto:v("email")},fields):Object.assign({_subject:subj,_template:"table",_captcha:"false",email:v("email")},fields);
+  crm();
   fetch(W3F_KEY?W3F:SEND,{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(payload)})
    .then(r=>r.json().catch(()=>({success:false,message:"HTTP "+r.status}))).then(j=>{if(String(j.success)!=="true"){console.warn("FormSubmit :",j&&j.message);throw 0;}
      $("f").hidden=true;const ok=$("sent");ok.classList.add("on");ok.focus();cart=[];save();window.scrollTo({top:ok.getBoundingClientRect().top+scrollY-90});})
